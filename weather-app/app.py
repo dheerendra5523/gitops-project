@@ -57,7 +57,7 @@ def index():
         if not geo_res.get("results"):
             error = f"Could not find location: {city}"
         else:
-            loc = geo_res["results"][0]
+            loc = geo_res["results"]
             w_res = requests.get(
                 "https://open-meteo.com",
                 params={
