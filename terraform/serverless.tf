@@ -16,7 +16,13 @@ resource "aws_iam_role" "lambda_role" {
   })
 }
 
-# Least-Privilege Inline Policy (DynamoDB PutItem + KMS Encrypt + CloudWatch Logs)
+# 1. Attach AWS Managed Policy for Lambda VPC ENI Access
+resource "aws_iam_role_policy_attachment" "lambda_vpc_access" {
+  role       = aws_iam_role.lambda_role.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+}
+
+# 2. Least-Privilege Inline Policy (DynamoDB + KMS)
 resource "aws_iam_role_policy" "lambda_policy" {
   name = "${var.project_name}-lambda-least-priv"
   role = aws_iam_role.lambda_role.id
@@ -32,23 +38,21 @@ resource "aws_iam_role_policy" "lambda_policy" {
         Effect   = "Allow"
         Action   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey"]
         Resource = aws_kms_key.shop_key.arn
-      },
-      {
-        Effect   = "Allow"
-        Action   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
-        Resource = "arn:aws:logs:*:*:*"
-      },
-       {
-        Effect   = "Allow"
-        Action   = [
-          "ec2:CreateNetworkInterface",
-          "ec2:DescribeNetworkInterfaces",
-          "ec2:DeleteNetworkInterface"
-        ]
-        Resource = "*"
       }
     ]
   })
+}
+
+# 3. Wait 10 seconds for AWS IAM permissions to propagate globally
+resource "null_resource" "wait_for_iam" {
+  depends_on = [
+    aws_iam_role_policy_attachment.lambda_vpc_access,
+    aws_iam_role_policy.lambda_policy
+  ]
+
+  provisioner "local-exec" {
+    command = "powershell -Command Start-Sleep -Seconds 10"
+  }
 }
 
 resource "aws_lambda_function" "order_api" {
@@ -64,35 +68,19 @@ resource "aws_lambda_function" "order_api" {
       TABLE_NAME = aws_dynamodb_table.orders.name
     }
   }
-   vpc_config {
+
+  vpc_config {
     subnet_ids         = [aws_subnet.private_1.id]
     security_group_ids = [aws_security_group.lambda_sg.id]
   }
+
+  depends_on = [
+    null_resource.wait_for_iam
+  ]
 }
 
+# 4. Function URL (AWS Provider v5 automatically creates the public invoke policy)
 resource "aws_lambda_function_url" "api_url" {
   function_name      = aws_lambda_function.order_api.function_name
   authorization_type = "NONE"
-   depends_on = [
-    aws_lambda_permission.allow_function_url ,
-    aws_lambda_permission.allow_invoke_via_url
-   ]
 }
-
-# 1. Permission to call the Function URL endpoint
-resource "aws_lambda_permission" "allow_function_url" {
-  statement_id           = "AllowPublicFunctionUrlInvoke"
-  action                 = "lambda:InvokeFunctionUrl"
-  function_name          = aws_lambda_function.order_api.function_name
-  principal              = "*"
-  function_url_auth_type = "NONE"
-}
-
-# 2. Permission to execute the underlying Lambda function
-resource "aws_lambda_permission" "allow_invoke_via_url" {
-  statement_id  = "AllowPublicInvokeViaUrl"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.order_api.function_name
-  principal     = "*"
-}
-

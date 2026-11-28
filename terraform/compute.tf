@@ -30,7 +30,8 @@ resource "local_file" "private_key_pem" {
   resource "aws_instance" "k3s_server" {
   ami                    = data.aws_ami.ubuntu.id
   instance_type          = "t3.small"
-  key_name               = "k3s-key"
+  subnet_id              = aws_subnet.public_1.id 
+  key_name               = aws_key_pair.k3s_key_pair.key_name
   vpc_security_group_ids = [aws_security_group.k3s_sg.id] # Keep your existing SG reference
 
   # 1. Automatically update apt and install Ansible on first boot
@@ -43,16 +44,17 @@ resource "local_file" "private_key_pem" {
   EOF
 
   # SSH connection details for Terraform provisioners
-  connection {
+    connection {
     type        = "ssh"
     user        = "ubuntu"
-    private_key = file("./ansible/k3s-key.pem") # Adjust path to your .pem file
+    private_key = tls_private_key.k3s_key.private_key_pem # Match your exact tls_private_key resource name
     host        = self.public_ip
   }
 
+
   # 2. Automatically copy ONLY the playbook (no inventory.ini needed)
   provisioner "file" {
-    source      = "./ansible/setup-k3s-argocd.yml"
+    source      = "${path.module}/../ansible/setup-k3s-argocd.yml"
     destination = "/home/ubuntu/setup-k3s-argocd.yml"
   }
 

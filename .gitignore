@@ -1,5 +1,8 @@
-# Terraform state & cache
+# Terraform state, cache & sensitive vars
 **/.terraform/*
 *.tfstate
 *.tfstate.*
+*.tfvars
+.terraform.lock.hcl
 *.zip
+*.pem
