@@ -1,0 +1,112 @@
+---
+- name: Bootstrap Docker, k3s, Helm, and ArgoCD on EC2
+  hosts: all
+  become: true
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+  tasks:
+    # 1. Add 2GB swap file as safety net
+    - name: Check if 2GB swap file exists
+      stat:
+        path: /swapfile
+      register: swap_file
+
+    - name: Create 2GB swap file
+      command: fallocate -l 2G /swapfile
+      when: not swap_file.stat.exists
+
+    - name: Set swap file permissions
+      file:
+        path: /swapfile
+        mode: "0600"
+      when: not swap_file.stat.exists
+
+    - name: Format swap file
+      command: mkswap /swapfile
+      when: not swap_file.stat.exists
+
+    - name: Enable swap file
+      command: swapon /swapfile
+      when: not swap_file.stat.exists
+
+    - name: Persist swap in /etc/fstab
+      lineinfile:
+        path: /etc/fstab
+        line: "/swapfile none swap sw 0 0"
+        state: present
+
+    # 2. Install base dependencies & Docker
+    - name: Update apt cache and install prerequisites
+      apt:
+        name:
+          - curl
+          - git
+          - apt-transport-https
+          - ca-certificates
+          - docker.io
+        state: present
+        update_cache: yes
+
+    - name: Add ubuntu user to docker group
+      user:
+        name: ubuntu
+        groups: docker
+        append: yes
+
+    # 3. Install lightweight k3s (disable Traefik to save RAM)
+    - name: Install k3s
+      shell: |
+        curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--disable=traefik --write-kubeconfig-mode=644" sh -
+      args:
+        creates: /usr/local/bin/k3s
+
+    - name: Wait for k3s node to be Ready
+      command: kubectl wait --for=condition=Ready nodes --all --timeout=120s
+
+    - name: Configure kubeconfig directory for ubuntu user
+      file:
+        path: /home/ubuntu/.kube
+        state: directory
+        owner: ubuntu
+        group: ubuntu
+        mode: "0755"
+
+    - name: Copy k3s config to user home
+      copy:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: /home/ubuntu/.kube/config
+        remote_src: yes
+        owner: ubuntu
+        group: ubuntu
+        mode: "0600"
+
+    # 4. Install Helm 3
+    - name: Install Helm 3
+      shell: curl -fsSL https://githubusercontent.com | bash
+      args:
+        creates: /usr/local/bin/helm
+
+    # 5. Install & Expose ArgoCD via NodePort 30443
+    - name: Create argocd namespace
+      shell: kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
+
+    - name: Install ArgoCD manifests
+      command:
+        cmd: kubectl apply --server-side --force-conflicts -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+
+    - name: Patch ArgoCD server service to NodePort 30443
+      command: >
+        kubectl patch svc argocd-server -n argocd
+        -p '{"spec": {"type": "NodePort", "ports": [{"name": "https", "port": 443, "protocol": "TCP", "targetPort": 8080, "nodePort": 30443}]}}'
+
+    - name: Wait for ArgoCD server pod to be ready
+      command: kubectl wait --for=condition=available --timeout=300s deployment/argocd-server -n argocd
+
+    - name: Retrieve initial ArgoCD admin password
+      shell: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d
+      register: argocd_pwd
+
+    - name: Display ArgoCD Login Info
+      debug:
+        msg: "ArgoCD UI is ready at https://${aws_instance.k3s_server.public_ip}:30443 | Username: admin | Password: {{ argocd_pwd.stdout }}"

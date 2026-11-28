@@ -1,0 +1,5 @@
+# Terraform state & cache
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.zip
