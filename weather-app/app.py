@@ -48,17 +48,19 @@ def index():
     weather_data, error = None, None
 
     try:
-        geo_res = requests.get(
+        geo_resp = requests.get(
             "https://open-meteo.com",
             params={"name": city, "count": 1},
             timeout=5
-        ).json()
+        )
+        geo_resp.raise_for_status()
+        geo_res = geo_resp.json()
 
         if not geo_res.get("results"):
             error = f"Could not find location: {city}"
         else:
             loc = geo_res["results"]
-            w_res = requests.get(
+            w_resp = requests.get(
                 "https://open-meteo.com",
                 params={
                     "latitude": loc["latitude"],
@@ -69,7 +71,9 @@ def index():
                     "timezone": "auto"
                 },
                 timeout=5
-            ).json()
+            )
+            w_resp.raise_for_status()
+            w_res = w_resp.json()
 
             daily = [
                 {"date": d, "min": mn, "max": mx}
