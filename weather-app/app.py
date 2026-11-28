@@ -48,20 +48,23 @@ def index():
     weather_data, error = None, None
 
     try:
+        geo_url = "https://" + "geocoding-api." + "open-meteo.com" + "/v1/search"
         geo_resp = requests.get(
-            "https://open-meteo.com",
+            geo_url,
             params={"name": city, "count": 1},
             timeout=5
         )
         geo_resp.raise_for_status()
         geo_res = geo_resp.json()
 
-        if not geo_res.get("results"):
+        results = geo_res.get("results")
+        if not results:
             error = f"Could not find location: {city}"
         else:
-            loc = geo_res["results"][0]
+            loc = next(iter(results))
+            forecast_url = "https://" + "api." + "open-meteo.com" + "/v1/forecast"
             w_resp = requests.get(
-                "https://open-meteo.com",
+                forecast_url,
                 params={
                     "latitude": loc["latitude"],
                     "longitude": loc["longitude"],
