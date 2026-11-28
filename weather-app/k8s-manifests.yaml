@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: weather-app
-          image: dheerendra5523/weather-app:v1
+          image: dheerendra5523/weather-app:c2dff92b464342494df229429cbf1446797aaeb9
           ports:
             - containerPort: 5000
           resources:
