@@ -59,7 +59,7 @@ def index():
         if not geo_res.get("results"):
             error = f"Could not find location: {city}"
         else:
-            loc = geo_res["results"]
+            loc = geo_res["results"][0]
             w_resp = requests.get(
                 "https://open-meteo.com",
                 params={
@@ -96,5 +96,3 @@ def index():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000)
-
-# trigger build
