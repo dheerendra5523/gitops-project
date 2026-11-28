@@ -1,5 +1,5 @@
-from flask import Flask, render_template_string, request 
-import requests 
+from flask import Flask, render_template_string, request
+import requests
 
 app = Flask(__name__)
 
@@ -47,27 +47,46 @@ def index():
     city = request.args.get("city", "Kareli")
     weather_data, error = None, None
 
-    geo_res = requests.get(f"https://open-meteo.com{city}&count=1", timeout=5).json()
-    if not geo_res.get("results"):
-        error = f"Could not find location: {city}"
-    else:
-        loc = geo_res["results"]
-        w_res = requests.get(
-            f"https://open-meteo.com{loc['latitude']}&longitude={loc['longitude']}"
-            f"&current_weather=true&daily=temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto",
+    try:
+        geo_res = requests.get(
+            "https://open-meteo.com",
+            params={"name": city, "count": 1},
             timeout=5
         ).json()
-        
-        daily = [
-            {"date": d, "min": mn, "max": mx}
-            for d, mn, mx in zip(w_res["daily"]["time"], w_res["daily"]["temperature_2m_min"], w_res["daily"]["temperature_2m_max"])
-        ]
-        weather_data = {
-            "location": f"{loc['name']}, {loc.get('country', '')}",
-            "temp": w_res["current_weather"]["temperature"],
-            "wind": w_res["current_weather"]["windspeed"],
-            "daily": daily
-        }
+
+        if not geo_res.get("results"):
+            error = f"Could not find location: {city}"
+        else:
+            loc = geo_res["results"][0]
+            w_res = requests.get(
+                "https://open-meteo.com",
+                params={
+                    "latitude": loc["latitude"],
+                    "longitude": loc["longitude"],
+                    "current_weather": "true",
+                    "daily": "temperature_2m_max,temperature_2m_min",
+                    "forecast_days": 5,
+                    "timezone": "auto"
+                },
+                timeout=5
+            ).json()
+
+            daily = [
+                {"date": d, "min": mn, "max": mx}
+                for d, mn, mx in zip(
+                    w_res["daily"]["time"],
+                    w_res["daily"]["temperature_2m_min"],
+                    w_res["daily"]["temperature_2m_max"],
+                )
+            ]
+            weather_data = {
+                "location": f"{loc['name']}, {loc.get('country', '')}",
+                "temp": w_res["current_weather"]["temperature"],
+                "wind": w_res["current_weather"]["windspeed"],
+                "daily": daily,
+            }
+    except Exception as e:
+        error = f"Error fetching weather data: {str(e)}"
 
     return render_template_string(HTML_TEMPLATE, city=city, weather=weather_data, error=error)
 
