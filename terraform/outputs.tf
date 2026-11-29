@@ -3,11 +3,11 @@ output "s3_bucket_name" {
 }
 
 output "dynamodb_table_name" {
-  value = aws_dynamodb_table.orders.name
+  value = aws_dynamodb_table.weather_logs.name
 }
 
-output "order_api_url" {
-  value = aws_lambda_function_url.api_url.function_url
+output "weather_api_url" {
+  value = aws_lambda_function_url.weather_api_url.function_url
 }
 
 output "ec2_public_ip" {

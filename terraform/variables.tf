@@ -7,7 +7,7 @@ variable "aws_region" {
 variable "project_name" {
   description = "Prefix for all resources"
   type        = string
-  default     = "online-shop"
+  default     = "weather-app"
 }
 
 variable "my_ip_cidr" {

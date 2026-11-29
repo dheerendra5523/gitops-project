@@ -92,7 +92,7 @@
     - name: Create app-config ConfigMap with Lambda URL
       shell: |
         kubectl create configmap app-config \
-          --from-literal=LAMBDA_URL="${lambda_url}" \
+          --from-literal=LAMBDA_URL="${weather_api_url}" \
           --dry-run=client -o yaml | kubectl apply -f -
 
     # 4. Install Helm 4

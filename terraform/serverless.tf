@@ -32,12 +32,12 @@ resource "aws_iam_role_policy" "lambda_policy" {
       {
         Effect   = "Allow"
         Action   = ["dynamodb:PutItem", "dynamodb:GetItem"]
-        Resource = aws_dynamodb_table.orders.arn
+        Resource = aws_dynamodb_table.weather_logs.arn
       },
       {
         Effect   = "Allow"
         Action   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey"]
-        Resource = aws_kms_key.shop_key.arn
+        Resource = aws_kms_key.weather_key.arn
       }
     ]
   })
@@ -55,9 +55,9 @@ resource "null_resource" "wait_for_iam" {
   }
 }
 
-resource "aws_lambda_function" "order_api" {
+resource "aws_lambda_function" "weather_api" {
   filename         = data.archive_file.lambda_zip.output_path
-  function_name    = "${var.project_name}-order-handler"
+  function_name    = "${var.project_name}-weather-handler"
   role             = aws_iam_role.lambda_role.arn
   handler          = "handler.lambda_handler"
   runtime          = "python3.12"
@@ -65,7 +65,7 @@ resource "aws_lambda_function" "order_api" {
 
   environment {
     variables = {
-      TABLE_NAME = aws_dynamodb_table.orders.name
+      TABLE_NAME = aws_dynamodb_table.weather_logs.name
     }
   }
 
@@ -80,7 +80,15 @@ resource "aws_lambda_function" "order_api" {
 }
 
 # 4. Function URL (AWS Provider v5 automatically creates the public invoke policy)
-resource "aws_lambda_function_url" "api_url" {
-  function_name      = aws_lambda_function.order_api.function_name
+resource "aws_lambda_function_url" "weather_api_url" {
+  function_name      = aws_lambda_function.weather_api.function_name
   authorization_type = "NONE"
+}
+
+# Required Permission 2: Allow invoking the underlying Lambda function via Function URL
+resource "aws_lambda_permission" "allow_invoke_via_url" {
+  statement_id  = "FunctionURLInvokeAllowPublicAccess"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.weather_api.function_name
+  principal     = "*"
 }

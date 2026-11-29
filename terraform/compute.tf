@@ -55,7 +55,7 @@ resource "local_file" "private_key_pem" {
   # 2. Automatically copy ONLY the playbook (no inventory.ini needed)
   provisioner "file" {
     content     = templatefile("${path.module}/../ansible/setup-k3s-argocd.yml",{
-    lambda_url = aws_lambda_function_url.api_url.function_url
+    weather_api_url = aws_lambda_function_url.weather_api_url.function_url
     public_ip =  self.public_ip
     })
     destination = "/home/ubuntu/setup-k3s-argocd.yml"
