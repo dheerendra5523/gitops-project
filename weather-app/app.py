@@ -1,7 +1,9 @@
+import os
 from flask import Flask, render_template_string, request
 import requests
 
 app = Flask(__name__)
+LAMBDA_URL = os.environ.get("LAMBDA_URL", "")
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
@@ -51,13 +53,21 @@ def index():
         geo_url = "https://" + "geocoding-api." + "open-meteo.com" + "/v1/search"
         geo_resp = requests.get(
             geo_url,
-            params={"name": city, "count": 1},
+            params={"name": city, "count": 1, "countryCode": "IN"},
             timeout=5
         )
         geo_resp.raise_for_status()
-        geo_res = geo_resp.json()
+        results = geo_resp.json().get("results")
 
-        results = geo_res.get("results")
+        if not results:
+            geo_resp = requests.get(
+                geo_url,
+                params={"name": city, "count": 1},
+                timeout=5
+            )
+            geo_resp.raise_for_status()
+            results = geo_resp.json().get("results")
+
         if not results:
             error = f"Could not find location: {city}"
         else:
@@ -92,6 +102,20 @@ def index():
                 "wind": w_res["current_weather"]["windspeed"],
                 "daily": daily,
             }
+
+            if LAMBDA_URL:
+                try:
+                    requests.post(
+                        LAMBDA_URL,
+                        json={
+                            "city": weather_data["location"],
+                            "temp": weather_data["temp"],
+                            "wind": weather_data["wind"],
+                        },
+                        timeout=3,
+                    )
+                except Exception:
+                    pass
     except Exception as e:
         error = f"Error fetching weather data: {str(e)}"
 

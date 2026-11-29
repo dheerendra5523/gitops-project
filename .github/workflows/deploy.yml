@@ -46,4 +46,4 @@ jobs:
           git diff --staged --quiet || git commit -m "chore: update weather-app image to ${{ github.sha }}"
           git pull --rebase origin main
           git push origin main
-            
+                

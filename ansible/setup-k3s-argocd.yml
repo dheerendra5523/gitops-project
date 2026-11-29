@@ -61,6 +61,13 @@
       args:
         creates: /usr/local/bin/k3s
 
+    - name: Wait for k3s node to register in cluster
+      command: kubectl get nodes
+      register: k3s_nodes
+      until: k3s_nodes.rc == 0 and (k3s_nodes.stdout_lines | length) > 1
+      retries: 20
+      delay: 3
+
     - name: Wait for k3s node to be Ready
       command: kubectl wait --for=condition=Ready nodes --all --timeout=120s
 
@@ -81,9 +88,16 @@
         group: ubuntu
         mode: "0600"
 
-    # 4. Install Helm 3
-    - name: Install Helm 3
-      shell: curl -fsSL https://githubusercontent.com | bash
+    # Create ConfigMap with dynamic Terraform Lambda URL (after k3s is ready)
+    - name: Create app-config ConfigMap with Lambda URL
+      shell: |
+        kubectl create configmap app-config \
+          --from-literal=LAMBDA_URL="${lambda_url}" \
+          --dry-run=client -o yaml | kubectl apply -f -
+
+    # 4. Install Helm 4
+    - name: Install Helm 4
+      shell: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
       args:
         creates: /usr/local/bin/helm
 
@@ -109,4 +123,4 @@
 
     - name: Display ArgoCD Login Info
       debug:
-        msg: "ArgoCD UI is ready at https://${aws_instance.k3s_server.public_ip}:30443 | Username: admin | Password: {{ argocd_pwd.stdout }}"
+        msg: "ArgoCD UI is ready at https://${public_ip}:30443 | Username: admin | Password: {{ argocd_pwd.stdout }}"

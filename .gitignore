@@ -1,8 +1,10 @@
-# Terraform state, cache & sensitive vars
+# Terraform
 **/.terraform/*
 *.tfstate
 *.tfstate.*
+crash.log
 *.tfvars
-.terraform.lock.hcl
 *.zip
+
+# SSH Private Keys
 *.pem
