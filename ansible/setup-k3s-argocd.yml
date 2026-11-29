@@ -124,3 +124,7 @@
     - name: Display ArgoCD Login Info
       debug:
         msg: "ArgoCD UI is ready at https://${public_ip}:30443 | Username: admin | Password: {{ argocd_pwd.stdout }}"
+  
+    - name: Deploy weather-app via ArgoCD Application
+      command: >
+        kubectl apply -f https://raw.githubusercontent.com/dheerendra5523/gitops-project/main/argocd/weather-app.yaml
