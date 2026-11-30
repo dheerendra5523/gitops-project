@@ -29,16 +29,23 @@ Developer Push (main)
                                                               │ POST (ConfigMap URL)
                                                               ▼
                                                     ┌───────────────────┐
-                                                    │ AWS Lambda + KMS  │
-                                                    │  DynamoDB (TTL)   │
-                                                    └───────────────────┘
+                                                    │    AWS Lambda     │
+                                                    │ (Private Subnet)  │
+                                                    └────┬─────────┬────┘
+                                       Gateway Endpoint  │         │  Gateway Endpoint
+                                    ┌────────────────────┘         └────────────────────┐
+                                    ▼                                                   ▼
+                        ┌───────────────────────┐                           ┌───────────────────────┐
+                        │    Amazon DynamoDB    │                           │       Amazon S3       │
+                        │ (KMS + 30-Day TTL)    │                           │ (KMS JSON Log Archive)│
+                        └───────────────────────┘                           └───────────────────────┘
 ```
 
 ### Cloud & Serverless Stack (Provisioned via Terraform)
-* **Networking:** Custom VPC with public/private subnets, Internet Gateway, and least-privilege Security Groups.
+* **Networking & Internet Isolation:** Custom VPC (`10.0.0.0/16`) with public and private subnets, Internet Gateway, least-privilege Security Groups, and **S3 + DynamoDB Gateway VPC Endpoints** so the private-subnet Lambda function writes to storage over the internal AWS network with zero NAT Gateway cost.
 * **Compute & Kubernetes:** Ubuntu 22.04 LTS EC2 instance (`t3.small`) bootstrapped via Ansible with swap memory, Docker, lightweight Kubernetes (**k3s**), Helm, and **Argo CD**.
 * **Dynamic Config Bridge:** Terraform renders the live Lambda Function URL into Ansible via `templatefile()`, creating a Kubernetes `ConfigMap` (`app-config`) mounted into pods via `envFrom`.
-* **Serverless API & Storage:** AWS Lambda (Python 3.12) exposed via Lambda Function URL (with dual `InvokeFunctionUrl` + `InvokeFunction` permissions), backed by a **KMS-encrypted Amazon DynamoDB** table (`weather-app-weather-logs`) with a 30-day TTL (`expires_at`) and least-privilege IAM policies.
+* **Serverless API & Dual-Tier Storage:** AWS Lambda (Python 3.12) exposed via Lambda Function URL (with dual `InvokeFunctionUrl` + `InvokeFunction` permissions), persisting operational search records in a **KMS-encrypted Amazon DynamoDB** table (`weather-app-weather-logs` with a 30-day `expires_at` TTL) and archiving raw date-partitioned JSON logs (`logs/YYYY/MM/DD/<search_id>.json`) to a **KMS-encrypted Amazon S3 bucket**.
 
 ---
 
@@ -58,11 +65,11 @@ gitops-project/
 │   ├── outputs.tf                  # Outputs Argo CD URL, DynamoDB table name & EC2 public IP
 │   ├── providers.tf                # AWS, TLS, Local & Random providers
 │   ├── serverless.tf               # AWS Lambda, Function URL, permissions & least-privilege IAM
-│   ├── storage_db.tf               # S3 bucket, Customer-Managed KMS key & DynamoDB table with TTL
+│   ├── storage_db.tf               # KMS-encrypted S3 bucket, KMS key & DynamoDB table with TTL
 │   ├── variables.tf                # Configurable project variables
-│   ├── vpc.tf                      # Custom VPC, subnets, routing & security groups
+│   ├── vpc.tf                      # Custom VPC, subnets, Security Groups & Gateway Endpoints
 │   └── lambda_src/
-│       └── handler.py              # Serverless weather search logger function
+│       └── handler.py              # Serverless logger writing to DynamoDB & archiving to S3
 ├── weather-app/
 │   ├── app.py                      # Python Flask app fetching live forecasts via Open-Meteo API
 │   ├── Dockerfile                  # Production Gunicorn container image
@@ -93,7 +100,7 @@ terraform init
 terraform apply --auto-approve
 ```
 Terraform automatically:
-1. Provisions the VPC, Security Groups, Customer-Managed KMS key, S3 bucket, DynamoDB table (`weather-app-weather-logs`), and Lambda Function URL.
+1. Provisions the VPC, Security Groups, S3 & DynamoDB Gateway Endpoints, Customer-Managed KMS key, S3 bucket, DynamoDB table (`weather-app-weather-logs`), and Lambda Function URL.
 2. Generates an RSA SSH key pair (`ansible/k3s-key.pem`) and launches an Ubuntu 22.04 EC2 instance.
 3. Renders and runs `ansible/setup-k3s-argocd.yml` to install Docker, k3s, Helm, and Argo CD, create the `app-config` ConfigMap with the live Lambda URL, and print the Argo CD UI URL and initial admin password.
 
@@ -115,7 +122,7 @@ kubectl apply -f https://githubusercontent.com
 1. Push a code update inside `weather-app/` to the `main` branch.
 2. **GitHub Actions** builds a new Docker image tagged with `${{ github.sha }}`, pushes it to Docker Hub, and commits the updated image tag back to `weather-app/k8s-manifests.yaml` (`paths-ignore` prevents recursive CI loops).
 3. **Argo CD** detects the manifest change in Git and performs an automated, self-healing rolling update on the k3s cluster.
-4. Searching any city in the web UI triggers an outbound `POST` to the AWS Lambda Function URL, persisting search analytics into the KMS-encrypted DynamoDB table.
+4. Searching any city in the web UI triggers an outbound `POST` to the AWS Lambda Function URL—writing the record to DynamoDB (with 30-day TTL) and archiving the raw JSON event to S3 via private Gateway VPC Endpoints.
 
 ---
 
