@@ -25,13 +25,20 @@ Developer Push (main)
                                                     ┌───────────────────┐
                                                     │ Live Weather App  │
                                                     │   (Port 30080)    │
+                                                    └─────────┬─────────┘
+                                                              │ POST (ConfigMap URL)
+                                                              ▼
+                                                    ┌───────────────────┐
+                                                    │ AWS Lambda + KMS  │
+                                                    │  DynamoDB (TTL)   │
                                                     └───────────────────┘
 ```
 
 ### Cloud & Serverless Stack (Provisioned via Terraform)
 * **Networking:** Custom VPC with public/private subnets, Internet Gateway, and least-privilege Security Groups.
-* **Compute & Kubernetes:** Ubuntu 22.04 LTS EC2 instance (`t3.small`) bootstrapped via Ansible with Docker, lightweight Kubernetes (**k3s**), Helm, and **Argo CD**.
-* **Serverless API:** AWS Lambda (Python 3.12) exposed via Lambda Function URL, backed by a **KMS-encrypted Amazon DynamoDB** table with least-privilege IAM policies.
+* **Compute & Kubernetes:** Ubuntu 22.04 LTS EC2 instance (`t3.small`) bootstrapped via Ansible with swap memory, Docker, lightweight Kubernetes (**k3s**), Helm, and **Argo CD**.
+* **Dynamic Config Bridge:** Terraform renders the live Lambda Function URL into Ansible via `templatefile()`, creating a Kubernetes `ConfigMap` (`app-config`) mounted into pods via `envFrom`.
+* **Serverless API & Storage:** AWS Lambda (Python 3.12) exposed via Lambda Function URL (with dual `InvokeFunctionUrl` + `InvokeFunction` permissions), backed by a **KMS-encrypted Amazon DynamoDB** table (`weather-app-weather-logs`) with a 30-day TTL (`expires_at`) and least-privilege IAM policies.
 
 ---
 
@@ -43,18 +50,24 @@ gitops-project/
 │   └── workflows/
 │       └── deploy.yml              # CI pipeline: builds Docker image & updates K8s manifest
 ├── ansible/
-│   └── setup-k3s-argocd.yml        # Installs Docker, k3s, Helm, and Argo CD on EC2
+│   └── setup-k3s-argocd.yml        # Installs Docker, k3s, Helm, Argo CD & app-config ConfigMap
+├── argocd/
+│   └── weather-app.yaml            # Declarative Argo CD Application manifest
 ├── terraform/
 │   ├── compute.tf                  # EC2 instance, SSH key pair generation & Ansible provisioner
-│   ├── serverless.tf               # AWS Lambda, DynamoDB, KMS encryption & least-privilege IAM
+│   ├── outputs.tf                  # Outputs Argo CD URL, DynamoDB table name & EC2 public IP
+│   ├── providers.tf                # AWS, TLS, Local & Random providers
+│   ├── serverless.tf               # AWS Lambda, Function URL, permissions & least-privilege IAM
+│   ├── storage_db.tf               # S3 bucket, Customer-Managed KMS key & DynamoDB table with TTL
+│   ├── variables.tf                # Configurable project variables
 │   ├── vpc.tf                      # Custom VPC, subnets, routing & security groups
 │   └── lambda_src/
-│       └── handler.py              # Serverless order handler function
+│       └── handler.py              # Serverless weather search logger function
 ├── weather-app/
 │   ├── app.py                      # Python Flask app fetching live forecasts via Open-Meteo API
 │   ├── Dockerfile                  # Production Gunicorn container image
 │   ├── requirements.txt            # Python dependencies
-│   └── k8s-manifests.yaml          # Kubernetes Deployment & NodePort Service (30080)
+│   └── k8s-manifests.yaml          # Kubernetes Deployment (ConfigMap envFrom) & NodePort Service
 └── .gitignore                      # Excludes Terraform state, .pem keys, and build artifacts
 ```
 
@@ -80,57 +93,29 @@ terraform init
 terraform apply --auto-approve
 ```
 Terraform automatically:
-1. Provisions the VPC, Security Groups, KMS key, DynamoDB table, and Lambda Function URL.
+1. Provisions the VPC, Security Groups, Customer-Managed KMS key, S3 bucket, DynamoDB table (`weather-app-weather-logs`), and Lambda Function URL.
 2. Generates an RSA SSH key pair (`ansible/k3s-key.pem`) and launches an Ubuntu 22.04 EC2 instance.
-3. Runs `ansible/setup-k3s-argocd.yml` to install Docker, k3s, and Argo CD.
+3. Renders and runs `ansible/setup-k3s-argocd.yml` to install Docker, k3s, Helm, and Argo CD, create the `app-config` ConfigMap with the live Lambda URL, and print the Argo CD UI URL and initial admin password.
 
-### 2. Retrieve Argo CD Initial Admin Password
-SSH into the EC2 instance and decode the initial admin secret:
+### 2. Deploy the Application via Argo CD
+Apply the declarative Argo CD `Application` manifest on the cluster (or let Ansible apply it automatically):
 ```bash
 ssh -i ansible/k3s-key.pem ubuntu@<EC2_PUBLIC_IP>
-sudo kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo
+kubectl apply -f https://githubusercontent.com
 ```
 
-### 3. Deploy the Application via Argo CD
-Apply the Argo CD `Application` manifest on the cluster:
-```bash
-cat <<EOF | sudo kubectl apply -f -
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-  name: weather-app
-  namespace: argocd
-spec:
-  project: default
-  source:
-    repoURL: https://github.com
-    targetRevision: main
-    path: weather-app
-  destination:
-    server: https://default.svc
-    namespace: default
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
-    syncOptions:
-      - CreateNamespace=true
-EOF
-```
-
-### 4. Access the Live Application
-Open the application in your browser via the EC2 public IP and NodePort:
-```text
-http://<EC2_PUBLIC_IP>:30080
-```
+### 3. Access the Live Application & Argo CD UI
+* **Weather App UI:** `http://<EC2_PUBLIC_IP>:30080`
+* **Argo CD Dashboard:** `https://<EC2_PUBLIC_IP>:30443` (Username: `admin`)
 
 ---
 
 ## End-to-End GitOps Workflow
 
 1. Push a code update inside `weather-app/` to the `main` branch.
-2. **GitHub Actions** builds a new Docker image tagged with `${{ github.sha }}`, pushes it to Docker Hub, and commits the updated image tag back to `weather-app/k8s-manifests.yaml`.
-3. **Argo CD** detects the manifest change in Git and performs a zero-downtime rolling update on the k3s cluster.
+2. **GitHub Actions** builds a new Docker image tagged with `${{ github.sha }}`, pushes it to Docker Hub, and commits the updated image tag back to `weather-app/k8s-manifests.yaml` (`paths-ignore` prevents recursive CI loops).
+3. **Argo CD** detects the manifest change in Git and performs an automated, self-healing rolling update on the k3s cluster.
+4. Searching any city in the web UI triggers an outbound `POST` to the AWS Lambda Function URL, persisting search analytics into the KMS-encrypted DynamoDB table.
 
 ---
 
