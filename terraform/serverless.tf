@@ -36,6 +36,11 @@ resource "aws_iam_role_policy" "lambda_policy" {
       },
       {
         Effect   = "Allow"
+        Action   = ["s3:PutObject"]
+        Resource = "${aws_s3_bucket.assets.arn}/logs/*"
+      },
+      {
+        Effect   = "Allow"
         Action   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey"]
         Resource = aws_kms_key.weather_key.arn
       }
@@ -66,6 +71,8 @@ resource "aws_lambda_function" "weather_api" {
   environment {
     variables = {
       TABLE_NAME = aws_dynamodb_table.weather_logs.name
+      BUCKET_NAME = aws_s3_bucket.assets.id
+
     }
   }
 
