@@ -107,7 +107,7 @@
 
     - name: Install ArgoCD manifests
       command:
-        cmd: kubectl apply --server-side --force-conflicts -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+          cmd: kubectl apply --server-side --force-conflicts -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
 
     - name: Patch ArgoCD server service to NodePort 30443
       command: >
@@ -120,6 +120,9 @@
     - name: Retrieve initial ArgoCD admin password
       shell: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d
       register: argocd_pwd
+      until: argocd_pwd.stdout != ""
+      retries: 15
+      delay: 5
 
     - name: Display ArgoCD Login Info
       debug:
