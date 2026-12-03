@@ -28,3 +28,4 @@ spec:
       - CreateNamespace=true
       - ServerSideApply=true # Required for large Prometheus CRDs
       - SkipDryRunOnMissingResource=true # Required for large Prometheus CRDs
+

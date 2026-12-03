@@ -1,10 +1,10 @@
-apiVersion: ://coreos.com
+apiVersion: coreos.com
 kind: ServiceMonitor
 metadata:
   name: argocd-metrics
   namespace: monitoring
   labels:
-    release: monitoring # Matches default kube-prometheus-stack release name
+    release: kube-prometheus-stack
 spec:
   selector:
     matchLabels:
@@ -16,13 +16,13 @@ spec:
     - port: metrics
       interval: 30s
 ---
-apiVersion: ://coreos.com
+apiVersion: coreos.com
 kind: ServiceMonitor
 metadata:
   name: argocd-server-metrics
   namespace: monitoring
   labels:
-    release: monitoring
+    release: kube-prometheus-stack
 spec:
   selector:
     matchLabels:
@@ -34,13 +34,13 @@ spec:
     - port: metrics
       interval: 30s
 ---
-apiVersion: ://coreos.com
+apiVersion: coreos.com
 kind: ServiceMonitor
 metadata:
   name: argocd-repo-server-metrics
   namespace: monitoring
   labels:
-    release: monitoring
+    release: kube-prometheus-stack
 spec:
   selector:
     matchLabels:
