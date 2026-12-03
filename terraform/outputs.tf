@@ -17,3 +17,9 @@ output "ec2_public_ip" {
 output "argocd_ui_url" {
   value = "https://${aws_instance.k3s_server.public_ip}:30443"
 }
+output "grafana_ui_url" {
+  value = "https://${aws_instance.k3s_server.public_ip}:3000"
+}
+output "prometheus_ui_url" {
+  value = "https://${aws_instance.k3s_server.public_ip}:9090"
+}
