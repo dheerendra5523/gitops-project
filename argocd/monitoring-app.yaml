@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.io
+      chart: kube-prometheus-stack
+      targetRevision: 65.1.1
+      helm:
+        valueFiles:
+          - $values/monitoring/values-prometheus.yaml
+    - repoURL: https://github.com/dheerendra5523/gitops-project
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true # Required for large Prometheus CRDs

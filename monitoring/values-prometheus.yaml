@@ -1,0 +1,38 @@
+# Disable heavy components not needed for a single-node demo
+alertmanager:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    scrapeInterval: 30s
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 300m
+        memory: 512Mi
+    # Allow Prometheus to discover ServiceMonitors across all namespaces (including argocd)
+    serviceMonitorSelectorNilUsesHelmValues: false
+
+grafana:
+  adminPassword: "AdminPassword123!" # Change this before deploying
+  service:
+    type: NodePort
+    nodePort: 30080
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi

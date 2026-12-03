@@ -129,5 +129,32 @@
         msg: "ArgoCD UI is ready at https://${public_ip}:30443 | Username: admin | Password: {{ argocd_pwd.stdout }}"
   
     - name: Deploy weather-app via ArgoCD Application
-      command: >
-        kubectl apply -f https://raw.githubusercontent.com/dheerendra5523/gitops-project/main/argocd/weather-app.yaml
+      command: kubectl apply -f https://raw.githubusercontent.com/dheerendra5523/gitops-project/main/argocd/weather-app.yaml
+
+    - name: Wait for weather-app to sync
+      shell: kubectl get application weather-app -n argocd -o jsonpath='{.status.sync.status}'
+      register: weather_sync
+      until: weather_sync.stdout == "Synced"
+      retries: 20
+      delay: 6
+
+    - name: Deploy monitoring stack via ArgoCD Application
+      command: kubectl apply -f https://raw.githubusercontent.com/dheerendra5523/gitops-project/main/argocd/monitoring-app.yaml
+
+    - name: Wait for kube-prometheus-stack to sync
+      shell: kubectl get application kube-prometheus-stack -n argocd -o jsonpath='{.status.sync.status}'
+      register: monitoring_sync
+      until: monitoring_sync.stdout == "Synced"
+      retries: 30
+      delay: 10
+
+
+    - name: Deploy ArgoCD ServiceMonitors for Prometheus
+      command: kubectl apply -f https://raw.githubusercontent.com/dheerendra5523/gitops-project/main/argocd/argocd-servicemonitors.yaml
+
+    - name: Verify ArgoCD ServiceMonitors exist
+      shell: kubectl get servicemonitor -n monitoring | grep -q argocd
+      register: sm_check
+      until: sm_check.rc == 0
+      retries: 10
+      delay: 5
