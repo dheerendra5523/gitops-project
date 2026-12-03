@@ -145,7 +145,7 @@
       shell: kubectl get application kube-prometheus-stack -n argocd -o jsonpath='{.status.sync.status}'
       register: monitoring_sync
       until: monitoring_sync.stdout == "Synced"
-      retries: 30
+      retries: 20
       delay: 10
 
 

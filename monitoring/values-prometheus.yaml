@@ -28,7 +28,7 @@ grafana:
   adminPassword: "AdminPassword123!" # Change this before deploying
   service:
     type: NodePort
-    nodePort: 30080
+    nodePort: 30090
   resources:
     requests:
       cpu: 50m
